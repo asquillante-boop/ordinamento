@@ -1,0 +1,72 @@
+import random
+import sympy as sp
+
+# --- CONFIGURAZIONE SIMBOLICA ---
+n = sp.Symbol('n', integer=True, positive=True)
+
+# 1. GENERAZIONE VINCOLATA (Crea dati e ipotesi candidate)
+def genera_congettura_candidata():
+    # Costruisce espressioni algebriche combinando blocchi base
+    blocchi = [n, n**2, n**3, sp.Integer(1), sp.Integer(2)]
+    sx = random.choice(blocchi) + random.choice(blocchi) * random.choice([1, n])
+    dx = random.choice(blocchi) + random.choice(blocchi) * random.choice([1, n])
+    
+    # Per l'esempio, forziamo ogni tanto una vera identità (es. (n+1)^2 - n^2 = 2n + 1)
+    if random.random() < 0.3:
+        sx = (n + 1)**2 - n**2
+        dx = 2*n + 1
+    # E ogni tanto una congettura non banale (es. somma dei primi n dispari = n^2)
+    elif random.random() < 0.3:
+        k = sp.Symbol('k', integer=True)
+        sx = sp.Sum(2*k - 1, (k, 1, n))
+        dx = n**2
+        
+    return sp.Eq(sx, dx)
+
+# 2. FILTRO DI CONFUTAZIONE E DEDUPLICAZIONE (Motore Simbolico - Zero Allucinazioni)
+def filtra_e_verifica(equazione):
+    lhs, rhs = equazione.lhs, equazione.rhs
+    
+    # Livello A: Test estensivo su istanze numeriche (Cerca controesempi)
+    for val in range(1, 20):
+        try:
+            if lhs.subs(n, val).doit() != rhs.subs(n, val).doit():
+                return False, "Scartata: trovato controesempio numerico"
+        except Exception:
+            return False, "Scartata: errore di calcolo"
+            
+    # Livello B: Deduplicazione simbolica (CAS) - Elimina identità banali
+    # Se la differenza si semplifica subito a 0, è una riscrittura algebrica banale
+    if sp.simplify(lhs - rhs) == 0 and not lhs.has(sp.Sum):
+        return False, "Scartata: identità algebrica banale (già evidente)"
+        
+    return True, "Superato: ipotesi resistente e non banale"
+
+# 3. PRIORITIZZAZIONE (Calcolo punteggio di semplicità)
+def calcola_punteggio(equazione):
+    # Più la formula è corta, più alto è il punteggio (principio di parsimonia)
+    lunghezza = len(str(equazione))
+    return round(100 / lunghezza, 2)
+
+# --- ESECUZIONE DELLA PIPELINE ---
+print("Avvio esplorazione spazio delle ipotesi...\n")
+
+congetture_sopravvissute = []
+
+for i in range(50): # Generiamo 50 tentativi
+    candidata = genera_congettura_candidata()
+    valida, motivo = filtra_e_verifica(candidata)
+    
+    if valida:
+        score = calcola_punteggio(candidata)
+        congetture_sopravvissute.append((score, candidata))
+
+# Ordina per punteggio decrescente
+congetture_sopravvissute.sort(key=lambda x: x[0], reverse=True)
+
+# 4. HUMAN-IN-THE-LOOP (Output per il matematico)
+print(f"--- SCHEDA DI RICERCA ({len(congetture_sopravvissute)} ipotesi sopravvissute su 50) ---\n")
+for score, eq in set(congetture_sopravvissute): # Rimuove duplicati esatti
+    print(f"[Punteggio Priorità: {score}]")
+    print(f"Congettura: {sp.pretty(eq, use_unicode=True)}")
+    print("Stato: Verificata empiricamente, richiede dimostrazione formale.\n")
